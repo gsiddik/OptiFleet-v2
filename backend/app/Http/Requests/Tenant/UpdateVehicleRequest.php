@@ -19,6 +19,7 @@ class UpdateVehicleRequest extends FormRequest
         $vehicleId = $this->route('vehicle')?->id;
 
         return [
+            'default_workshop_id' => ['nullable', 'uuid', Rule::exists('workshops', 'id')->where('tenant_id', $tenantId)],
             'vehicle_category_id' => ['sometimes', 'uuid', Rule::exists('vehicle_categories', 'id')->where(
                 fn ($q) => $q->where(fn ($q2) => $q2->where('tenant_id', $tenantId)->orWhereNull('tenant_id'))
             )],

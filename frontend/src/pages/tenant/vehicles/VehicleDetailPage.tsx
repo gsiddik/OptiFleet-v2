@@ -11,7 +11,7 @@ import { useTabParam } from '../../../hooks/useTabParam';
 import type { TabDef } from '../../../utils/tabs';
 import { useWorkflowTransitions, workflowButtons } from '../../../hooks/useWorkflowTransitions';
 import { useBreadcrumbLabel } from '../../../navigation/BreadcrumbLabelContext';
-import type { HistoryEventItem, VehicleDriverPeriod, VehicleAssignmentItem, VehicleDocumentItem, VehicleItem, VehicleTransferItem } from '../../../types';
+import type { HistoryEventItem, VehicleDriverPeriod, VehicleAssignmentItem, VehicleDocumentItem, VehicleItem, VehicleTransferItem, Workshop } from '../../../types';
 import { NumericInput } from '../../../components/NumericInput';
 import { VEHICLE_TYPES, resolveVehicleType, vehicleTypeOption } from '../tires/wheel-configuration/vehicleTypes';
 import { VehicleWheelsConfigurationTab } from '../tires/wheel-configuration/VehicleWheelsConfigurationTab';
@@ -261,7 +261,9 @@ function OverviewTab({ vehicle, onChanged }: { vehicle: VehicleItem; onChanged: 
 
 function EditVehicleModal({ vehicle, onClose, onSaved }: { vehicle: VehicleItem; onClose: () => void; onSaved: () => void }) {
   const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
+  const [workshops, setWorkshops] = useState<Workshop[]>([]);
   const [categoryId, setCategoryId] = useState(vehicle.vehicle_category_id);
+  const [defaultWorkshopId, setDefaultWorkshopId] = useState(vehicle.default_workshop_id ?? '');
   // Stored as the Vehicle Type code; a legacy free-text value that maps to no type is kept as is.
   const [vehicleType, setVehicleType] = useState(resolveVehicleType(vehicle.vehicle_type) ?? vehicle.vehicle_type ?? '');
   const legacyVehicleType = vehicleType !== '' && !resolveVehicleType(vehicleType) ? vehicleType : null;
@@ -287,6 +289,7 @@ function EditVehicleModal({ vehicle, onClose, onSaved }: { vehicle: VehicleItem;
 
   useEffect(() => {
     apiClient.get('/app/vehicle-categories', { params: { per_page: 100 } }).then((res) => setCategories(res.data.data));
+    apiClient.get('/app/workshops', { params: { status: 'ACTIVE', per_page: 100 } }).then((res) => setWorkshops(res.data.data)).catch(() => setWorkshops([]));
   }, []);
 
   async function submit() {
@@ -295,6 +298,7 @@ function EditVehicleModal({ vehicle, onClose, onSaved }: { vehicle: VehicleItem;
     try {
       await apiClient.put(`/app/vehicles/${vehicle.id}`, {
         vehicle_category_id: categoryId,
+        default_workshop_id: defaultWorkshopId || null,
         vehicle_type: vehicleType || null,
         year: year || null,
         fuel_type: fuelType || null,
@@ -345,6 +349,14 @@ function EditVehicleModal({ vehicle, onClose, onSaved }: { vehicle: VehicleItem;
               </option>
             ))}
             {legacyVehicleType && <option value={legacyVehicleType}>{tt('vehicle.fields.valueLegacy', { value: legacyVehicleType })}</option>}
+          </select>
+        </FormField>
+        <FormField label={tt('vehicle.fields.defaultWorkshop')} errors={errors.default_workshop_id}>
+          <select value={defaultWorkshopId} onChange={(e) => setDefaultWorkshopId(e.target.value)} style={inputStyle}>
+            <option value="">—</option>
+            {workshops.map((w) => (
+              <option key={w.id} value={w.id}>{w.name} ({w.code})</option>
+            ))}
           </select>
         </FormField>
         <FormField label={tt('vehicle.fields.year')} errors={errors.year}>

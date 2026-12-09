@@ -71,6 +71,14 @@ class VehicleController extends Controller
         $tenantId = $this->context->tenantId();
         $this->capacity->assertCanCreate($tenantId, 'vehicle');
         abort_unless($this->scope->canAccessBranch($this->context->user(), $tenantId, $request->input('branch_id')), 403, 'This branch is outside your assigned data scope.');
+        $defaultWorkshopId = $request->input('default_workshop_id');
+        if ($defaultWorkshopId) {
+            abort_unless(
+                $this->scope->canAccessWorkshop($this->context->user(), $tenantId, $defaultWorkshopId),
+                403,
+                'This workshop is outside your assigned data scope.'
+            );
+        }
 
         // Section 7: the New Vehicle form only offers Brand/Model dropdowns, so the brand/model text
         // columns (kept for backward compatibility with pre-existing free-text vehicles) are derived
@@ -110,6 +118,13 @@ class VehicleController extends Controller
         $this->authorizeScope($vehicle);
 
         $data = $request->validated();
+        if (array_key_exists('default_workshop_id', $data) && $data['default_workshop_id']) {
+            abort_unless(
+                $this->scope->canAccessWorkshop($this->context->user(), $this->context->tenantId(), $data['default_workshop_id']),
+                403,
+                'This workshop is outside your assigned data scope.'
+            );
+        }
         $newOdometer = $data['current_odometer'] ?? null;
         $reason = $data['odometer_correction_reason'] ?? null;
         unset($data['current_odometer'], $data['odometer_correction_reason']);
@@ -143,11 +158,19 @@ class VehicleController extends Controller
         $own = fn ($q) => $q->where(fn ($q2) => $q2->where('tenant_id', $tenantId)->orWhereNull('tenant_id'));
         $data = $request->validate([
             'branch_id' => ['required', 'uuid', Rule::exists('branches', 'id')->where('tenant_id', $tenantId)],
+            'default_workshop_id' => ['nullable', 'uuid', Rule::exists('workshops', 'id')->where('tenant_id', $tenantId)],
             'vehicle_category_id' => ['required', 'uuid', Rule::exists('vehicle_categories', 'id')->where($own)],
             'vehicle_brand_id' => ['required', 'uuid', Rule::exists('vehicle_brands', 'id')->where($own)],
             'vehicle_model_id' => ['required', 'uuid', Rule::exists('vehicle_models', 'id')->where(fn ($q) => $own($q)->where('vehicle_brand_id', $request->input('vehicle_brand_id')))],
         ]);
         abort_unless($this->scope->canAccessBranch($this->context->user(), $tenantId, $data['branch_id']), 403, 'This branch is outside your assigned data scope.');
+        if (! empty($data['default_workshop_id'])) {
+            abort_unless(
+                $this->scope->canAccessWorkshop($this->context->user(), $tenantId, $data['default_workshop_id']),
+                403,
+                'This workshop is outside your assigned data scope.'
+            );
+        }
         DB::transaction(function () use ($vehicle, $data, $tenantId) {
             // Two people completing the same draft, or two drafts for the last free slot, are serialised on the draft row.
             $locked = Vehicle::query()->withoutGlobalScope('operational')->whereKey($vehicle->id)->lockForUpdate()->firstOrFail();

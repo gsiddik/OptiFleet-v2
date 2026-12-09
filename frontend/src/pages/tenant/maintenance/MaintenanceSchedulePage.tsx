@@ -7,6 +7,7 @@ import { StatusBadge } from '../../../components/StatusBadge';
 import { Table, type Column } from '../../../components/Table';
 import { Toolbar } from '../../../components/Toolbar';
 import { EmptyState, ErrorState, LoadingState } from '../../../components/States';
+import { SelectWorkshopModal } from '../../../components/SelectWorkshopModal';
 import { useApiList } from '../../../hooks/useApiList';
 import { useAuth } from '../../../auth/AuthContext';
 import type { MaintenancePackageItemType, MaintenanceScheduleItem, VehicleItem } from '../../../types';
@@ -29,6 +30,7 @@ export function MaintenanceSchedulePage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [workshopTarget, setWorkshopTarget] = useState<MaintenanceScheduleItem | null>(null);
   const { data, loading, error: listError } = useApiList<MaintenanceScheduleItem>('/app/maintenance-schedules', { status: status || undefined }, reloadKey);
 
   async function refresh(schedule: MaintenanceScheduleItem) {
@@ -45,11 +47,17 @@ export function MaintenanceSchedulePage() {
   }
 
   /** G-01: previously a due schedule had no path to a Work Order at all. */
-  async function convertToWorkOrder(schedule: MaintenanceScheduleItem) {
+  async function convertToWorkOrder(schedule: MaintenanceScheduleItem, chosenWorkshopId?: string) {
+    if (!chosenWorkshopId) {
+      setWorkshopTarget(schedule);
+      setError(null);
+      return;
+    }
     setBusyId(schedule.id);
     setError(null);
     try {
-      const res = await apiClient.post(`/app/maintenance-schedules/${schedule.id}/work-order`);
+      const res = await apiClient.post(`/app/maintenance-schedules/${schedule.id}/work-order`, { workshop_id: chosenWorkshopId });
+      setWorkshopTarget(null);
       navigate(`/app/work-orders/${res.data.data.id}`);
     } catch (err) {
       setError(extractApiError(err).message);
@@ -130,6 +138,14 @@ export function MaintenanceSchedulePage() {
       {!listError && !loading && data.length > 0 && <Table columns={columns} rows={data} />}
 
       <CreateScheduleModal open={showCreate} onClose={() => setShowCreate(false)} onCreated={() => setReloadKey((k) => k + 1)} />
+      <SelectWorkshopModal
+        open={workshopTarget !== null}
+        onClose={() => setWorkshopTarget(null)}
+        onConfirm={(workshopId) => workshopTarget && convertToWorkOrder(workshopTarget, workshopId)}
+        submitting={workshopTarget !== null && busyId === workshopTarget.id}
+        error={error}
+        initialWorkshopId={workshopTarget?.vehicle?.default_workshop_id}
+      />
     </div>
   );
 }
