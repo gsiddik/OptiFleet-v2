@@ -136,9 +136,7 @@ function CreateRequestModal({ open, onClose, onCreated }: { open: boolean; onClo
   function handleVehicleChange(nextId: string) {
     setVehicleId(nextId);
     const v = vehicles.find((item) => item.id === nextId);
-    if (v?.default_workshop_id) {
-      setWorkshopId(v.default_workshop_id);
-    }
+    setWorkshopId(v?.default_workshop_id ?? '');
   }
 
   async function submit() {

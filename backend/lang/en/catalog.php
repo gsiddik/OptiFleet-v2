@@ -445,6 +445,7 @@ return [
     'common.actions.removeValue' => 'Remove {{value}}',
     'common.actions.replace' => 'Replace',
     'common.actions.restore' => 'Restore',
+    'common.actions.retry' => 'Retry',
     'common.actions.save' => 'Save',
     'common.actions.saving' => 'Saving…',
     'common.actions.searchMenu' => 'Search menu',

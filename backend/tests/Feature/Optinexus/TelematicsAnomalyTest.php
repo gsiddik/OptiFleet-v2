@@ -333,6 +333,7 @@ class TelematicsAnomalyTest extends TestCase
 
     public function test_the_api_shows_what_needs_a_person_and_why(): void
     {
+        $this->travelTo($this->t(1000));
         $this->fall();
         $headers = $this->authHeaders($this->token());
 

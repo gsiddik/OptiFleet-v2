@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Domain\MaintenancePolicy\Models\MaintenancePackage;
+use App\Domain\MaintenancePolicy\Models\MaintenanceSchedule;
 use App\Domain\WorkOrder\Models\WorkOrder;
 use Tests\TestCase;
 
@@ -298,5 +300,48 @@ class WorkOrderTest extends TestCase
         $this->putJson("/api/v1/app/vehicles/{$vehicle->id}", ['default_workshop_id' => null], $headers)
             ->assertOk()
             ->assertJsonPath('data.default_workshop_id', null);
+    }
+
+    public function test_schedule_conversion_requires_an_accessible_workshop_and_allows_a_different_branch(): void
+    {
+        [$tenant, $branchA, $workshopA, $vehicle] = $this->setUpTenant();
+        $branchB = $this->makeBranch($tenant, ['code' => 'BR-SCHEDULE-B']);
+        $workshopB = $this->makeWorkshop($tenant, $branchB, ['code' => 'WS-SCHEDULE-B']);
+        $vehicle->update(['default_workshop_id' => null]);
+
+        $permissions = array_merge($this->fullPermissions(), [
+            'maintenance_schedule.view', 'maintenance_schedule.convert_work_order',
+        ]);
+        [, $tenantAdminToken] = $this->makeTenantUser($tenant, $permissions);
+        [, $workshopScopedToken] = $this->makeTenantUser($tenant, $permissions, ['WORKSHOP' => $workshopA->id]);
+        $headers = $this->authHeaders($tenantAdminToken);
+
+        $package = MaintenancePackage::query()->create([
+            'tenant_id' => $tenant->id,
+            'code' => 'PM-WORKSHOP-'.\Illuminate\Support\Str::random(5),
+            'name' => 'Cross-branch service',
+            'maintenance_type' => 'PREVENTIVE',
+            'status' => 'ACTIVE',
+        ]);
+        $schedule = MaintenanceSchedule::query()->create([
+            'tenant_id' => $tenant->id,
+            'vehicle_id' => $vehicle->id,
+            'maintenance_package_id' => $package->id,
+            'next_due_odometer' => 1000,
+            'tolerance_odometer' => 100,
+            'status' => 'DUE',
+        ]);
+        $endpoint = "/api/v1/app/maintenance-schedules/{$schedule->id}/work-order";
+
+        $this->postJson($endpoint, [], $headers)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('workshop_id');
+        $this->postJson($endpoint, ['workshop_id' => $workshopB->id], $this->authHeaders($workshopScopedToken))
+            ->assertStatus(403);
+
+        $created = $this->postJson($endpoint, ['workshop_id' => $workshopB->id], $headers)
+            ->assertStatus(201);
+        $this->assertSame($workshopB->id, $created->json('data.workshop_id'));
+        $this->assertSame($branchA->id, $created->json('data.branch_id'));
     }
 }
