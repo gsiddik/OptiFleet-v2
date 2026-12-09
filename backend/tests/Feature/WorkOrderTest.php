@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Domain\MaintenancePolicy\Models\MaintenancePackage;
+use App\Domain\MaintenancePolicy\Models\MaintenanceSchedule;
 use App\Domain\WorkOrder\Models\WorkOrder;
 use Tests\TestCase;
 
@@ -237,5 +239,109 @@ class WorkOrderTest extends TestCase
             'current_odometer' => 9000,
         ], $headers)->assertStatus(201);
         $this->assertSame('10500.00', $vehicle->fresh()->current_odometer);
+    }
+
+    public function test_vehicle_without_default_workshop_requires_workshop_selection_with_422_and_allows_cross_branch_workshop(): void
+    {
+        [$tenant, $branchA, , ] = $this->setUpTenant();
+        $branchB = $this->makeBranch($tenant, ['code' => 'BR-B']);
+        $workshopB = $this->makeWorkshop($tenant, $branchB, ['code' => 'WS-B']);
+        $category = $this->makeVehicleCategory();
+        $vehicle = $this->makeVehicle($tenant, $branchA, $category, [
+            'default_workshop_id' => null,
+            'registration_number' => 'B-NOWS-01',
+        ]);
+
+        [, $token] = $this->makeTenantUser($tenant, array_merge($this->fullPermissions(), [
+            'maintenance_request.create', 'maintenance_request.convert_work_order',
+            'maintenance_schedule.convert_work_order', 'vehicle.update',
+        ]));
+        $headers = $this->authHeaders($token);
+
+        // Creating without workshop_id when vehicle has no default_workshop_id returns 422 (never 500).
+        $this->postJson('/api/v1/app/work-orders', [
+            'vehicle_id' => $vehicle->id,
+            'maintenance_type' => 'CORRECTIVE',
+            'current_odometer' => 1000,
+        ], $headers)->assertStatus(422)->assertJsonValidationErrors('workshop_id');
+
+        // Choosing a workshop from another branch in the same tenant succeeds.
+        $created = $this->postJson('/api/v1/app/work-orders', [
+            'vehicle_id' => $vehicle->id,
+            'workshop_id' => $workshopB->id,
+            'maintenance_type' => 'CORRECTIVE',
+            'current_odometer' => 1000,
+        ], $headers)->assertStatus(201);
+        $this->assertSame($workshopB->id, $created->json('data.workshop_id'));
+        $this->assertSame($branchA->id, $created->json('data.branch_id'));
+
+        // Converting an approved MaintenanceRequest without workshop_id returns 422 (never 500), and succeeds with workshop_id.
+        $mr = \App\Domain\MaintenanceRequest\Models\MaintenanceRequest::query()->create([
+            'request_number' => 'MR-TEST-001',
+            'tenant_id' => $tenant->id,
+            'branch_id' => $branchA->id,
+            'vehicle_id' => $vehicle->id,
+            'source_type' => 'USER',
+            'priority' => 'MEDIUM',
+            'complaint' => 'Test complaint',
+            'status' => 'APPROVED',
+        ]);
+        $this->postJson("/api/v1/app/maintenance-requests/{$mr->id}/work-order", [], $headers)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('workshop_id');
+        $this->postJson("/api/v1/app/maintenance-requests/{$mr->id}/work-order", ['workshop_id' => $workshopB->id], $headers)
+            ->assertStatus(201)
+            ->assertJsonPath('data.workshop_id', $workshopB->id);
+
+        // Updating vehicle default_workshop_id works and remains nullable.
+        $this->putJson("/api/v1/app/vehicles/{$vehicle->id}", ['default_workshop_id' => $workshopB->id], $headers)
+            ->assertOk()
+            ->assertJsonPath('data.default_workshop_id', $workshopB->id);
+        $this->putJson("/api/v1/app/vehicles/{$vehicle->id}", ['default_workshop_id' => null], $headers)
+            ->assertOk()
+            ->assertJsonPath('data.default_workshop_id', null);
+    }
+
+    public function test_schedule_conversion_requires_an_accessible_workshop_and_allows_a_different_branch(): void
+    {
+        [$tenant, $branchA, $workshopA, $vehicle] = $this->setUpTenant();
+        $branchB = $this->makeBranch($tenant, ['code' => 'BR-SCHEDULE-B']);
+        $workshopB = $this->makeWorkshop($tenant, $branchB, ['code' => 'WS-SCHEDULE-B']);
+        $vehicle->update(['default_workshop_id' => null]);
+
+        $permissions = array_merge($this->fullPermissions(), [
+            'maintenance_schedule.view', 'maintenance_schedule.convert_work_order',
+        ]);
+        [, $tenantAdminToken] = $this->makeTenantUser($tenant, $permissions);
+        [, $workshopScopedToken] = $this->makeTenantUser($tenant, $permissions, ['WORKSHOP' => $workshopA->id]);
+        $headers = $this->authHeaders($tenantAdminToken);
+
+        $package = MaintenancePackage::query()->create([
+            'tenant_id' => $tenant->id,
+            'code' => 'PM-WORKSHOP-'.\Illuminate\Support\Str::random(5),
+            'name' => 'Cross-branch service',
+            'maintenance_type' => 'PREVENTIVE',
+            'status' => 'ACTIVE',
+        ]);
+        $schedule = MaintenanceSchedule::query()->create([
+            'tenant_id' => $tenant->id,
+            'vehicle_id' => $vehicle->id,
+            'maintenance_package_id' => $package->id,
+            'next_due_odometer' => 1000,
+            'tolerance_odometer' => 100,
+            'status' => 'DUE',
+        ]);
+        $endpoint = "/api/v1/app/maintenance-schedules/{$schedule->id}/work-order";
+
+        $this->postJson($endpoint, [], $headers)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('workshop_id');
+        $this->postJson($endpoint, ['workshop_id' => $workshopB->id], $this->authHeaders($workshopScopedToken))
+            ->assertStatus(403);
+
+        $created = $this->postJson($endpoint, ['workshop_id' => $workshopB->id], $headers)
+            ->assertStatus(201);
+        $this->assertSame($workshopB->id, $created->json('data.workshop_id'));
+        $this->assertSame($branchA->id, $created->json('data.branch_id'));
     }
 }

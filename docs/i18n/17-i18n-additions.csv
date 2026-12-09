@@ -1430,3 +1430,4 @@ vehicle.drivers.reference,Last Reference,Referensi Terakhir,Driver history of a 
 vehicle.help.driversNote,"Who drove this vehicle, as reported by OptiDeli. The driver register is kept in OptiDeli; consecutive uses by the same driver are one period.",Siapa yang mengemudikan kendaraan ini menurut OptiDeli. Daftar pengemudi dikelola di OptiDeli; pemakaian berurutan oleh pengemudi yang sama dihitung satu periode.,Driver history of a vehicle, from OptiDeli,vehicle,Master data sync
 vehicle.empty.noDriversYet,No driver has been reported for this vehicle yet.,Belum ada pengemudi yang dilaporkan untuk kendaraan ini.,Driver history of a vehicle, from OptiDeli,vehicle,Master data sync
 workOrder.fields.lastDriver,Last Driver Before Maintenance,Pengemudi Terakhir Sebelum Perawatan,Driver history of a vehicle, from OptiDeli,workOrder,Master data sync
+common.actions.retry,Retry,Coba lagi,Retry button in a workshop loading error,common,OptiFleet PR #49 review follow-up

@@ -445,6 +445,7 @@ return [
     'common.actions.removeValue' => 'Hapus {{value}}',
     'common.actions.replace' => 'Ganti',
     'common.actions.restore' => 'Pulihkan',
+    'common.actions.retry' => 'Coba lagi',
     'common.actions.save' => 'Simpan',
     'common.actions.saving' => 'Menyimpan…',
     'common.actions.searchMenu' => 'Cari menu',

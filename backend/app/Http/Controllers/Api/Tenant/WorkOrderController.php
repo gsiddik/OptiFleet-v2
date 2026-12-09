@@ -17,6 +17,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\StoreWorkOrderRequest;
 use App\Support\TenantContext;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class WorkOrderController extends Controller
 {
@@ -58,14 +60,12 @@ class WorkOrderController extends Controller
         $vehicle = Vehicle::query()->findOrFail($request->input('vehicle_id'));
         abort_unless($vehicle->tenant_id === $tenantId, 404);
 
-        $targetWorkshopId = $request->input('workshop_id') ?? $vehicle->default_workshop_id;
-        abort_unless(
-            $this->scope->canAccessWorkshop($this->context->user(), $tenantId, $targetWorkshopId),
-            403,
-            'This workshop is outside your assigned data scope.'
+        $workshopId = $this->resolveWorkshopId($request, $vehicle);
+        $workOrder = $this->workOrders->create(
+            $vehicle,
+            array_merge($request->validated(), ['workshop_id' => $workshopId]),
+            $this->context->user()->id
         );
-
-        $workOrder = $this->workOrders->create($vehicle, $request->validated(), $this->context->user()->id);
 
         return $this->ok($workOrder, 201);
     }
@@ -76,7 +76,21 @@ class WorkOrderController extends Controller
         abort_unless($maintenanceRequest->tenant_id === $tenantId, 404);
         abort_unless($this->scope->canAccessBranch($this->context->user(), $tenantId, $maintenanceRequest->branch_id), 403);
 
-        $workOrder = $this->workOrders->fromMaintenanceRequest($maintenanceRequest, $request->only(['maintenance_type', 'priority', 'complaint', 'workshop_id']), $this->context->user()->id);
+        $validated = $request->validate([
+            'maintenance_type' => ['sometimes', 'in:CORRECTIVE,BREAKDOWN'],
+            'priority' => ['sometimes', 'nullable', 'in:LOW,MEDIUM,HIGH,URGENT'],
+            'complaint' => ['sometimes', 'nullable', 'string'],
+            'workshop_id' => ['nullable', 'uuid', Rule::exists('workshops', 'id')->where('tenant_id', $tenantId)],
+        ]);
+
+        $vehicle = Vehicle::query()->findOrFail($maintenanceRequest->vehicle_id);
+        $workshopId = $this->resolveWorkshopId($request, $vehicle, $maintenanceRequest->workshop_id);
+
+        $workOrder = $this->workOrders->fromMaintenanceRequest(
+            $maintenanceRequest,
+            array_merge($validated, ['workshop_id' => $workshopId]),
+            $this->context->user()->id
+        );
 
         return $this->ok($workOrder, 201);
     }
@@ -89,8 +103,19 @@ class WorkOrderController extends Controller
         $vehicle = Vehicle::query()->findOrFail($maintenanceSchedule->vehicle_id);
         abort_unless($this->scope->canAccessBranch($this->context->user(), $tenantId, $vehicle->branch_id), 403);
 
+        $validated = $request->validate([
+            'maintenance_type' => ['sometimes', 'in:PREVENTIVE,CORRECTIVE,BREAKDOWN'],
+            'priority' => ['sometimes', 'nullable', 'in:LOW,MEDIUM,HIGH,URGENT'],
+            'complaint' => ['sometimes', 'nullable', 'string'],
+            'workshop_id' => ['nullable', 'uuid', Rule::exists('workshops', 'id')->where('tenant_id', $tenantId)],
+        ]);
+
+        $workshopId = $this->resolveWorkshopId($request, $vehicle);
+
         $workOrder = $this->workOrders->fromMaintenanceSchedule(
-            $maintenanceSchedule, $request->only(['maintenance_type', 'priority', 'complaint', 'workshop_id']), $this->context->user()->id,
+            $maintenanceSchedule,
+            array_merge($validated, ['workshop_id' => $workshopId]),
+            $this->context->user()->id,
         );
 
         return $this->ok($workOrder, 201);
@@ -320,6 +345,24 @@ class WorkOrderController extends Controller
             'external_invoice_id' => $invoice?->id,
             'documents' => $documents,
         ]);
+    }
+
+    private function resolveWorkshopId(Request $request, Vehicle $vehicle, ?string $fallbackWorkshopId = null): string
+    {
+        $workshopId = $request->input('workshop_id') ?? $fallbackWorkshopId ?? $vehicle->default_workshop_id;
+        if (! $workshopId) {
+            throw ValidationException::withMessages([
+                'workshop_id' => 'This vehicle has no default workshop: choose the workshop that carries out the Work Order.',
+            ]);
+        }
+
+        abort_unless(
+            $this->scope->canAccessWorkshop($this->context->user(), $this->context->tenantId(), $workshopId),
+            403,
+            'This workshop is outside your assigned data scope.'
+        );
+
+        return $workshopId;
     }
 
     private function authorizeScope(WorkOrder $workOrder): void

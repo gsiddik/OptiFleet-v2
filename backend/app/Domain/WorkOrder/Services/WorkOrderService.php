@@ -12,10 +12,12 @@ use App\Domain\Vehicle\Services\VehicleAvailabilityService;
 use App\Domain\Vehicle\Services\OdometerService;
 use App\Domain\Workflow\Services\WorkflowEngine;
 use App\Domain\WorkOrder\Models\WorkOrder;
+use App\Domain\Organization\Models\Workshop;
 use App\Domain\Workshop\Models\WorkspaceReservation;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class WorkOrderService
 {
@@ -33,6 +35,16 @@ class WorkOrderService
         return DB::transaction(function () use ($vehicle, $attributes, $createdByUserId) {
             $branchId = $attributes['branch_id'] ?? $vehicle->branch_id;
             $workshopId = $attributes['workshop_id'] ?? $vehicle->default_workshop_id;
+            if (! $workshopId) {
+                throw ValidationException::withMessages([
+                    'workshop_id' => 'This vehicle has no default workshop: choose the workshop that carries out the Work Order.',
+                ]);
+            }
+            if (! Workshop::query()->whereKey($workshopId)->where('tenant_id', $vehicle->tenant_id)->exists()) {
+                throw ValidationException::withMessages([
+                    'workshop_id' => 'The selected workshop is invalid.',
+                ]);
+            }
             $number = $this->numbers->generate($vehicle->tenant_id, $branchId, $workshopId);
             $workflowVersion = $this->workflow->resolveEffective('work_order', $vehicle->tenant_id, $branchId, $workshopId);
 
@@ -93,7 +105,7 @@ class WorkOrderService
 
         return $this->create($vehicle, array_merge($attributes, [
             'branch_id' => $request->branch_id,
-            'workshop_id' => $request->workshop_id ?? $vehicle->default_workshop_id,
+            'workshop_id' => $attributes['workshop_id'] ?? $request->workshop_id ?? $vehicle->default_workshop_id,
             'maintenance_request_id' => $request->id,
             'maintenance_type' => $attributes['maintenance_type'] ?? 'CORRECTIVE',
             'priority' => $attributes['priority'] ?? $request->priority,

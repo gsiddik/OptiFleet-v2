@@ -7,9 +7,10 @@ import { StatusBadge } from '../../../components/StatusBadge';
 import { Table, type Column } from '../../../components/Table';
 import { Toolbar } from '../../../components/Toolbar';
 import { EmptyState, ErrorState, LoadingState } from '../../../components/States';
+import { SelectWorkshopModal } from '../../../components/SelectWorkshopModal';
 import { useApiList } from '../../../hooks/useApiList';
 import { useAuth } from '../../../auth/AuthContext';
-import type { MaintenanceRequestItem } from '../../../types';
+import type { MaintenanceRequestItem, Workshop } from '../../../types';
 import { statusLabel } from '../../../i18n/statusRegistry';
 import { formatDateTime } from '../../../utils/date';
 import { t } from '../../../i18n/i18n';
@@ -26,15 +27,30 @@ export function MaintenanceRequestListPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [showCreate, setShowCreate] = useState(false);
   const [convertError, setConvertError] = useState<string | null>(null);
+  const [workshopTarget, setWorkshopTarget] = useState<MaintenanceRequestItem | null>(null);
+  const [converting, setConverting] = useState(false);
   const { data, loading, error } = useApiList<MaintenanceRequestItem>('/app/maintenance-requests', { status: status || undefined }, reloadKey);
 
-  async function convertToWorkOrder(r: MaintenanceRequestItem) {
+  async function convertToWorkOrder(r: MaintenanceRequestItem, chosenWorkshopId?: string) {
     setConvertError(null);
+    if (!chosenWorkshopId) {
+      setWorkshopTarget(r);
+      return;
+    }
+    setConverting(true);
     try {
-      const res = await apiClient.post(`/app/maintenance-requests/${r.id}/work-order`);
+      const res = await apiClient.post(`/app/maintenance-requests/${r.id}/work-order`, chosenWorkshopId ? { workshop_id: chosenWorkshopId } : {});
+      setWorkshopTarget(null);
       navigate(`/app/work-orders/${res.data.data.id}`);
     } catch (err) {
-      setConvertError(extractApiError(err).message);
+      const apiError = extractApiError(err);
+      if (apiError.status === 422 && apiError.errors?.workshop_id && !chosenWorkshopId) {
+        setWorkshopTarget(r);
+      } else {
+        setConvertError(apiError.message);
+      }
+    } finally {
+      setConverting(false);
     }
   }
 
@@ -86,34 +102,62 @@ export function MaintenanceRequestListPage() {
       {!error && !loading && data.length > 0 && <Table columns={columns} rows={data} />}
 
       <CreateRequestModal open={showCreate} onClose={() => setShowCreate(false)} onCreated={() => setReloadKey((k) => k + 1)} />
+      <SelectWorkshopModal
+        open={workshopTarget !== null}
+        onClose={() => { setWorkshopTarget(null); setConvertError(null); }}
+        onConfirm={(workshopId) => workshopTarget && convertToWorkOrder(workshopTarget, workshopId)}
+        submitting={converting}
+        error={convertError}
+        initialWorkshopId={workshopTarget?.workshop_id ?? workshopTarget?.vehicle?.default_workshop_id}
+      />
     </div>
   );
 }
 
 function CreateRequestModal({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: () => void }) {
-  const [vehicles, setVehicles] = useState<{ id: string; registration_number: string }[]>([]);
+  const [vehicles, setVehicles] = useState<{ id: string; registration_number: string; default_workshop_id: string | null }[]>([]);
+  const [workshops, setWorkshops] = useState<Workshop[]>([]);
   const [vehicleId, setVehicleId] = useState('');
+  const [workshopId, setWorkshopId] = useState('');
   const [priority, setPriority] = useState('MEDIUM');
   const [complaint, setComplaint] = useState('');
   const [errors, setErrors] = useState<Record<string, string[]>>({});
+  const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (!open) return;
+    setMessage('');
+    setErrors({});
     apiClient.get('/app/vehicles', { params: { per_page: 100 } }).then((res) => setVehicles(res.data.data));
+    apiClient.get('/app/workshops', { params: { status: 'ACTIVE', per_page: 100 } }).then((res) => setWorkshops(res.data.data)).catch(() => setWorkshops([]));
   }, [open]);
+
+  function handleVehicleChange(nextId: string) {
+    setVehicleId(nextId);
+    const v = vehicles.find((item) => item.id === nextId);
+    setWorkshopId(v?.default_workshop_id ?? '');
+  }
 
   async function submit() {
     setSubmitting(true);
     setErrors({});
+    setMessage('');
     try {
-      await apiClient.post('/app/maintenance-requests', { vehicle_id: vehicleId, priority, complaint });
+      await apiClient.post('/app/maintenance-requests', {
+        vehicle_id: vehicleId,
+        workshop_id: workshopId || null,
+        priority,
+        complaint,
+      });
+      setWorkshopId('');
       setComplaint('');
       onCreated();
       onClose();
     } catch (err) {
       const apiError: ApiErrorShape = extractApiError(err);
       setErrors(apiError.errors ?? {});
+      setMessage(apiError.errors ? '' : apiError.message);
     } finally {
       setSubmitting(false);
     }
@@ -122,11 +166,21 @@ function CreateRequestModal({ open, onClose, onCreated }: { open: boolean; onClo
   return (
     <Modal open={open} title={t('maintenance.modals.newMaintenanceRequest')} onClose={onClose}>
       <FormField label={t('common.fields.vehicle')} errors={errors.vehicle_id} required>
-        <select value={vehicleId} onChange={(e) => setVehicleId(e.target.value)} style={inputStyle}>
+        <select value={vehicleId} onChange={(e) => handleVehicleChange(e.target.value)} style={inputStyle}>
           <option value="">{t('common.fields.select')}</option>
           {vehicles.map((v) => (
             <option key={v.id} value={v.id}>
               {v.registration_number}
+            </option>
+          ))}
+        </select>
+      </FormField>
+      <FormField label={t('common.fields.workshop')} errors={errors.workshop_id}>
+        <select value={workshopId} onChange={(e) => setWorkshopId(e.target.value)} style={inputStyle}>
+          <option value="">{t('common.fields.select')}</option>
+          {workshops.map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.name} ({w.code})
             </option>
           ))}
         </select>
@@ -143,6 +197,7 @@ function CreateRequestModal({ open, onClose, onCreated }: { open: boolean; onClo
       <FormField label={t('maintenance.fields.complaint')} errors={errors.complaint} required>
         <textarea value={complaint} onChange={(e) => setComplaint(e.target.value)} style={{ ...inputStyle, minHeight: 80 }} />
       </FormField>
+      {message && <ErrorState message={message} />}
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}>
         <button className="btn-secondary" onClick={onClose}>
           {t('common.actions.cancel')}

@@ -9,7 +9,7 @@ import { Toolbar } from '../../../components/Toolbar';
 import { EmptyState, ErrorState, LoadingState } from '../../../components/States';
 import { useApiList } from '../../../hooks/useApiList';
 import { useAuth } from '../../../auth/AuthContext';
-import type { WorkOrderItem } from '../../../types';
+import type { WorkOrderItem, Workshop } from '../../../types';
 import { NumericInput } from '../../../components/NumericInput';
 import { statusLabel } from '../../../i18n/statusRegistry';
 import { t as tt } from '../../../i18n/i18n';
@@ -66,34 +66,49 @@ export function WorkOrderListPage() {
 }
 
 function CreateWorkOrderModal({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: () => void }) {
-  const [vehicles, setVehicles] = useState<{ id: string; registration_number: string; current_odometer: string | null; engine_hour: string | null }[]>([]);
+  const [vehicles, setVehicles] = useState<{ id: string; registration_number: string; default_workshop_id: string | null; current_odometer: string | null; engine_hour: string | null }[]>([]);
+  const [workshops, setWorkshops] = useState<Workshop[]>([]);
   const [vehicleId, setVehicleId] = useState('');
+  const [workshopId, setWorkshopId] = useState('');
   const [maintenanceType, setMaintenanceType] = useState('CORRECTIVE');
   const [priority, setPriority] = useState('MEDIUM');
   const [complaint, setComplaint] = useState('');
   const [currentOdometer, setCurrentOdometer] = useState('');
   const [engineHour, setEngineHour] = useState('');
   const [errors, setErrors] = useState<Record<string, string[]>>({});
+  const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const selectedVehicle = vehicles.find((v) => v.id === vehicleId);
 
   useEffect(() => {
     if (!open) return;
+    setMessage('');
+    setErrors({});
     apiClient.get('/app/vehicles', { params: { per_page: 100 } }).then((res) => setVehicles(res.data.data));
+    apiClient.get('/app/workshops', { params: { status: 'ACTIVE', per_page: 100 } }).then((res) => setWorkshops(res.data.data)).catch(() => setWorkshops([]));
   }, [open]);
+
+  function handleVehicleChange(nextId: string) {
+    setVehicleId(nextId);
+    const v = vehicles.find((item) => item.id === nextId);
+    setWorkshopId(v?.default_workshop_id ?? '');
+  }
 
   async function submit() {
     setSubmitting(true);
     setErrors({});
+    setMessage('');
     try {
       await apiClient.post('/app/work-orders', {
         vehicle_id: vehicleId,
+        workshop_id: workshopId || null,
         maintenance_type: maintenanceType,
         priority,
         complaint: complaint || null,
         current_odometer: currentOdometer === '' ? null : Number(currentOdometer),
         engine_hour: engineHour === '' ? null : Number(engineHour),
       });
+      setWorkshopId('');
       setComplaint('');
       setCurrentOdometer('');
       setEngineHour('');
@@ -102,6 +117,7 @@ function CreateWorkOrderModal({ open, onClose, onCreated }: { open: boolean; onC
     } catch (err) {
       const apiError: ApiErrorShape = extractApiError(err);
       setErrors(apiError.errors ?? {});
+      setMessage(apiError.errors && Object.keys(apiError.errors).length > 0 ? '' : apiError.message);
     } finally {
       setSubmitting(false);
     }
@@ -110,11 +126,21 @@ function CreateWorkOrderModal({ open, onClose, onCreated }: { open: boolean; onC
   return (
     <Modal open={open} title={tt('workOrder.modals.newWorkOrder')} onClose={onClose}>
       <FormField label={tt('common.fields.vehicle')} errors={errors.vehicle_id} required>
-        <select value={vehicleId} onChange={(e) => setVehicleId(e.target.value)} style={inputStyle}>
+        <select value={vehicleId} onChange={(e) => handleVehicleChange(e.target.value)} style={inputStyle}>
           <option value="">{tt('common.fields.select')}</option>
           {vehicles.map((v) => (
             <option key={v.id} value={v.id}>
               {v.registration_number}
+            </option>
+          ))}
+        </select>
+      </FormField>
+      <FormField label={tt('common.fields.workshop')} errors={errors.workshop_id} required>
+        <select value={workshopId} onChange={(e) => setWorkshopId(e.target.value)} style={inputStyle}>
+          <option value="">{tt('common.fields.select')}</option>
+          {workshops.map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.name} ({w.code})
             </option>
           ))}
         </select>
@@ -150,11 +176,12 @@ function CreateWorkOrderModal({ open, onClose, onCreated }: { open: boolean; onC
           <NumericInput min="0" value={engineHour} onChange={(e) => setEngineHour(e.target.value)} style={inputStyle} />
         </FormField>
       </div>
+      {message && <ErrorState message={message} />}
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}>
         <button className="btn-secondary" onClick={onClose}>
           {tt('common.actions.cancel')}
         </button>
-        <button className="btn-primary" disabled={submitting || !vehicleId || !currentOdometer} onClick={submit}>
+        <button className="btn-primary" disabled={submitting || !vehicleId || !workshopId || !currentOdometer} onClick={submit}>
           {tt('common.actions.create')}
         </button>
       </div>

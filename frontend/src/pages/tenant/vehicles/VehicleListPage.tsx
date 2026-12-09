@@ -10,7 +10,7 @@ import { Toolbar } from '../../../components/Toolbar';
 import { EmptyState, ErrorState, LoadingState } from '../../../components/States';
 import { useApiList } from '../../../hooks/useApiList';
 import { useAuth } from '../../../auth/AuthContext';
-import type { VehicleBrandItem, VehicleItem, VehicleModelItem } from '../../../types';
+import type { VehicleBrandItem, VehicleItem, VehicleModelItem, Workshop } from '../../../types';
 import { NumericInput } from '../../../components/NumericInput';
 import { statusLabel } from '../../../i18n/statusRegistry';
 import { formatNumber } from '../../../utils/number';
@@ -106,10 +106,12 @@ type TransportProfile = { carrier_type_code: string | null; capacity_g: number |
 /** A vehicle another platform created as a draft: staff choose the data OptiFleet owns, then it becomes an ordinary vehicle. */
 function CompleteDraftModal({ vehicle, onClose, onCompleted }: { vehicle: VehicleItem; onClose: () => void; onCompleted: () => void }) {
   const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
+  const [workshops, setWorkshops] = useState<Workshop[]>([]);
   const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
   const [vehicleBrands, setVehicleBrands] = useState<VehicleBrandItem[]>([]);
   const [vehicleModels, setVehicleModels] = useState<VehicleModelItem[]>([]);
   const [branchId, setBranchId] = useState('');
+  const [defaultWorkshopId, setDefaultWorkshopId] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [vehicleBrandId, setVehicleBrandId] = useState('');
   const [vehicleModelId, setVehicleModelId] = useState('');
@@ -121,6 +123,7 @@ function CompleteDraftModal({ vehicle, onClose, onCompleted }: { vehicle: Vehicl
 
   useEffect(() => {
     apiClient.get('/app/branches', { params: { per_page: 100 } }).then((res) => setBranches(res.data.data));
+    apiClient.get('/app/workshops', { params: { status: 'ACTIVE', per_page: 100 } }).then((res) => setWorkshops(res.data.data)).catch(() => setWorkshops([]));
     apiClient.get('/app/vehicle-categories', { params: { per_page: 100 } }).then((res) => setCategories(res.data.data));
     apiClient.get('/app/vehicle-brands', { params: { per_page: 100 } }).then((res) => setVehicleBrands(res.data.data)).catch(() => setVehicleBrands([]));
     apiClient.get(`/app/vehicles/${vehicle.id}`).then((res) => {
@@ -152,6 +155,7 @@ function CompleteDraftModal({ vehicle, onClose, onCompleted }: { vehicle: Vehicl
       setMessage('');
       await apiClient.post(`/app/vehicles/${vehicle.id}/complete`, {
         branch_id: branchId,
+        default_workshop_id: defaultWorkshopId || null,
         vehicle_category_id: categoryId,
         vehicle_brand_id: vehicleBrandId,
         vehicle_model_id: vehicleModelId,
@@ -194,6 +198,14 @@ function CompleteDraftModal({ vehicle, onClose, onCompleted }: { vehicle: Vehicl
               <option key={b.id} value={b.id}>
                 {b.name}
               </option>
+            ))}
+          </select>
+        </FormField>
+        <FormField label={t('vehicle.fields.defaultWorkshop')} errors={errors.default_workshop_id}>
+          <select value={defaultWorkshopId} onChange={(e) => setDefaultWorkshopId(e.target.value)} style={inputStyle}>
+            <option value="">—</option>
+            {workshops.map((w) => (
+              <option key={w.id} value={w.id}>{w.name} ({w.code})</option>
             ))}
           </select>
         </FormField>
@@ -243,10 +255,12 @@ function CompleteDraftModal({ vehicle, onClose, onCompleted }: { vehicle: Vehicl
 
 function CreateVehicleModal({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: () => void }) {
   const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
+  const [workshops, setWorkshops] = useState<Workshop[]>([]);
   const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
   const [vehicleBrands, setVehicleBrands] = useState<VehicleBrandItem[]>([]);
   const [vehicleModels, setVehicleModels] = useState<VehicleModelItem[]>([]);
   const [branchId, setBranchId] = useState('');
+  const [defaultWorkshopId, setDefaultWorkshopId] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [vehicleBrandId, setVehicleBrandId] = useState('');
   const [vehicleModelId, setVehicleModelId] = useState('');
@@ -261,6 +275,7 @@ function CreateVehicleModal({ open, onClose, onCreated }: { open: boolean; onClo
   useEffect(() => {
     if (!open) return;
     apiClient.get('/app/branches', { params: { per_page: 100 } }).then((res) => setBranches(res.data.data));
+    apiClient.get('/app/workshops', { params: { status: 'ACTIVE', per_page: 100 } }).then((res) => setWorkshops(res.data.data)).catch(() => setWorkshops([]));
     apiClient.get('/app/vehicle-categories', { params: { per_page: 100 } }).then((res) => setCategories(res.data.data));
     apiClient.get('/app/vehicle-brands', { params: { per_page: 100 } }).then((res) => setVehicleBrands(res.data.data)).catch(() => setVehicleBrands([]));
   }, [open]);
@@ -283,6 +298,7 @@ function CreateVehicleModal({ open, onClose, onCreated }: { open: boolean; onClo
     try {
       await apiClient.post('/app/vehicles', {
         branch_id: branchId,
+        default_workshop_id: defaultWorkshopId || null,
         vehicle_category_id: categoryId,
         vehicle_brand_id: vehicleBrandId,
         vehicle_model_id: vehicleModelId,
@@ -293,6 +309,7 @@ function CreateVehicleModal({ open, onClose, onCreated }: { open: boolean; onClo
         purchase_year: purchaseYear || undefined,
       });
       setVehicleBrandId('');
+      setDefaultWorkshopId('');
       setVehicleModelId('');
       setRegistrationNumber('');
       setVin('');
@@ -328,6 +345,14 @@ function CreateVehicleModal({ open, onClose, onCreated }: { open: boolean; onClo
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
+            ))}
+          </select>
+        </FormField>
+        <FormField label={t('vehicle.fields.defaultWorkshop')} errors={errors.default_workshop_id}>
+          <select value={defaultWorkshopId} onChange={(e) => setDefaultWorkshopId(e.target.value)} style={inputStyle}>
+            <option value="">—</option>
+            {workshops.map((w) => (
+              <option key={w.id} value={w.id}>{w.name} ({w.code})</option>
             ))}
           </select>
         </FormField>

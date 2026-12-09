@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { apiClient, extractApiError } from '../../../api/client';
 import { BackButton } from '../../../components/BackButton';
 import { Modal } from '../../../components/Modal';
+import { SelectWorkshopModal } from '../../../components/SelectWorkshopModal';
 import { ErrorState, LoadingState } from '../../../components/States';
 import { StatusBadge } from '../../../components/StatusBadge';
 import { useWorkflowTransitions, workflowButtons } from '../../../hooks/useWorkflowTransitions';
@@ -296,6 +297,7 @@ export function MaintenanceRequestDetailPage() {
   const [hasAssessment, setHasAssessment] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
+  const [showConvertWorkshop, setShowConvertWorkshop] = useState(false);
 
   function load() {
     apiClient
@@ -342,11 +344,16 @@ export function MaintenanceRequestDetailPage() {
     }
   }
 
-  async function convertToWorkOrder() {
+  async function convertToWorkOrder(chosenWorkshopId?: string) {
+    if (!chosenWorkshopId) {
+      setShowConvertWorkshop(true);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      const res = await apiClient.post(`/app/maintenance-requests/${id}/work-order`);
+      const res = await apiClient.post(`/app/maintenance-requests/${id}/work-order`, { workshop_id: chosenWorkshopId });
+      setShowConvertWorkshop(false);
       navigate(`/app/work-orders/${res.data.data.id}`);
     } catch (err) {
       setError(extractApiError(err).message);
@@ -455,11 +462,20 @@ export function MaintenanceRequestDetailPage() {
         <div className="card">
           <h3 style={{ marginTop: 0, fontSize: 15 }}>{t('maintenance.sections.workOrder')}</h3>
           <p style={{ fontSize: 13, color: '#6b7280' }}>{t('maintenance.help.requestApprovedReadyConvertedIntoWork')}</p>
-          <button className="btn-primary" disabled={busy} onClick={convertToWorkOrder}>
+          <button className="btn-primary" disabled={busy} onClick={() => convertToWorkOrder()}>
             {t('maintenance.actions.createWorkOrder')}
           </button>
         </div>
       )}
+
+      <SelectWorkshopModal
+        open={showConvertWorkshop}
+        onClose={() => setShowConvertWorkshop(false)}
+        onConfirm={(workshopId) => convertToWorkOrder(workshopId)}
+        submitting={busy}
+        error={error}
+        initialWorkshopId={request.workshop_id ?? request.vehicle?.default_workshop_id}
+      />
 
       {request.status === 'WORK_ORDER_CREATED' && request.work_order_id && (
         <div className="card">
