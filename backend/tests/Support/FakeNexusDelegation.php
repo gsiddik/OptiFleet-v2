@@ -17,8 +17,8 @@ use Illuminate\Support\Str;
  * State (per OptiNexus tenant id), seeded by FakeNexus::delegationTenant():
  *   admins: subjects of Admin Tenants; delegable: the explicit delegable catalog; roles; users; identities (e-mail => subject);
  *   invitations (id => row); knobs `invite_cooldown` (s), `invite_resend_limit`, `invite_rate_limit` (null or max creations), `leak_token`.
- * Seats (section 2d): `seat` is ['state' => NOT_CONTROLLED|LIMITED|UNLIMITED|ENTITLEMENT_*, 'limit' => n]; OptiFleet declares no `user_limit`, so a seeded tenant
- * is NOT_CONTROLLED until a test says otherwise. Used = people holding ACTIVE access; reserved = open, unexpired invitations of people holding none.
+ * Seats (section 2d): `seat` is ['state' => NOT_CONTROLLED|LIMITED|UNLIMITED|ENTITLEMENT_*, 'limit' => n]; tests set the central answer when a
+ * controlled seat scenario matters. Used = people holding ACTIVE access; reserved = open, unexpired invitations of people holding none.
  */
 class FakeNexusDelegation
 {

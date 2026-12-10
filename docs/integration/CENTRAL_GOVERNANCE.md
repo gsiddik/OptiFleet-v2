@@ -120,8 +120,8 @@ they accept. Fleet keeps no copy of identities or invitations; no password and n
 
 ### Seats (OptiNexus contract GOVERNANCE_CONTRACTS.md section 2d, owner decision 2026-10-18)
 
-OptiNexus counts seats per tenant and application and refuses an addition that does not fit; Fleet keeps no counter (a test fails if `user_limit` appears in the app,
-routes or database folders). Fleet declares **no `user_limit` entitlement**, so for Fleet OptiNexus answers `NOT_CONTROLLED`: no limit is applied and none is invented here.
+OptiNexus counts seats per tenant and application and refuses an addition that does not fit; Fleet keeps no counter. Fleet declares the `user_limit`
+entitlement, so OptiNexus controls central Fleet access assignments while Fleet only displays the figures and passes refusals through.
 Fleet still passes the picture on, so the day a tenant's Fleet subscription carries one nothing needs to change:
 
 - `GET users` and `GET invitations` return `seats` next to `data` and `meta` (state, limit, used, reserved by open invitations, available, over_limit, over_by, can_add,
