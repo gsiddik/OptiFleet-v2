@@ -7,6 +7,8 @@ use App\Domain\Organization\Models\Warehouse;
 use App\Domain\ProductMaster\Models\Product;
 use App\Domain\ProductMaster\Support\QuantityPolicy;
 use App\Domain\Shared\Support\Messages;
+use App\Domain\Tire\Models\TireOperation;
+use App\Domain\Tire\Models\TireOperationItem;
 use App\Domain\WorkOrder\Models\WorkOrder;
 use App\Domain\WorkOrder\Models\WorkOrderPartRequest;
 use App\Domain\WorkOrder\Models\WorkOrderPartRequestItem;
@@ -82,6 +84,10 @@ class WorkOrderPartRequestService
         }
 
         return DB::transaction(function () use ($workOrder, $items, $notes, $userId, $tireOperationId) {
+            if ($tireOperationId === null) {
+                $this->assertNoPendingTireOperationReplacement($workOrder, $items);
+            }
+
             $request = WorkOrderPartRequest::query()->create([
                 'tenant_id' => $workOrder->tenant_id,
                 'work_order_id' => $workOrder->id,
@@ -96,6 +102,41 @@ class WorkOrderPartRequestService
 
             return $request->fresh('items.product');
         });
+    }
+
+    /**
+     * A tire selected for an open replacement operation must use that operation's linked request;
+     * otherwise consuming a separate request could deduct stock without installing the selected
+     * serial.
+     *
+     * @param array<int, array{product_id?: string}> $items
+     */
+    private function assertNoPendingTireOperationReplacement(WorkOrder $workOrder, array $items): void
+    {
+        $productIds = collect($items)->pluck('product_id')->filter()->unique()->values();
+        if ($productIds->isEmpty()) {
+            return;
+        }
+
+        $item = TireOperationItem::query()->withoutGlobalScopes()
+            ->whereNull('applied_at')
+            ->whereNotNull('replacement_tire_id')
+            ->whereHas('operation', fn ($query) => $query->withoutGlobalScopes()
+                ->where('work_order_id', $workOrder->id)
+                ->where('operation_type', TireOperation::REPLACEMENT)
+                ->whereNull('applied_at')
+                ->whereNull('cancelled_at'))
+            ->whereHas('replacementTire', fn ($query) => $query->withoutGlobalScopes()
+                ->whereIn('product_id', $productIds))
+            ->with('replacementTire')
+            ->orderBy('position_code')
+            ->first();
+
+        if ($item) {
+            throw new WorkOrderException(
+                "Tire {$item->replacementTire->serial_number} selected for {$item->position_code} is managed by a Tire Operation. Use the operation's linked Part Request instead."
+            );
+        }
     }
 
     private function createLines(WorkOrder $workOrder, WorkOrderPartRequest $request, array $items): void
@@ -211,6 +252,9 @@ class WorkOrderPartRequestService
     {
         return DB::transaction(function () use ($request, $userId) {
             $locked = $this->lockFor($request, 'CANCELLED');
+            if ($locked->tire_operation_id !== null) {
+                throw new WorkOrderException('This Part Request is managed by its Tire Operation. Edit or cancel the Tire Operation instead.');
+            }
             $locked->update([
                 'status' => 'CANCELLED',
                 'decided_by' => $userId,
