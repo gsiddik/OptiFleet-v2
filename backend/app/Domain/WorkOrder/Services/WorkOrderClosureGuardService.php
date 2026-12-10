@@ -30,6 +30,11 @@ class WorkOrderClosureGuardService
         $unresolvedPart = WorkOrderPlannedPart::query()
             ->where('work_order_id', $workOrder->id)
             ->whereNotIn('status', self::RESOLVED_PART_STATUSES)
+            ->where(function ($query): void {
+                // Issued, consumed, and returned quantities are authoritative when the line status is stale.
+                $query->whereRaw('COALESCE(issued_quantity, 0) <= 0')
+                    ->orWhereRaw('COALESCE(issued_quantity, 0) > COALESCE(consumed_quantity, 0) + COALESCE(returned_quantity, 0)');
+            })
             ->first();
 
         if ($unresolvedPart) {
