@@ -1431,3 +1431,4 @@ vehicle.help.driversNote,"Who drove this vehicle, as reported by OptiDeli. The d
 vehicle.empty.noDriversYet,No driver has been reported for this vehicle yet.,Belum ada pengemudi yang dilaporkan untuk kendaraan ini.,Driver history of a vehicle, from OptiDeli,vehicle,Master data sync
 workOrder.fields.lastDriver,Last Driver Before Maintenance,Pengemudi Terakhir Sebelum Perawatan,Driver history of a vehicle, from OptiDeli,workOrder,Master data sync
 common.actions.retry,Retry,Coba lagi,Retry button in a workshop loading error,common,OptiFleet PR #49 review follow-up
+workOrder.fields.managedByTireOperation,Managed by Tire Operation,Dikelola oleh Tire Operation,Label for a Part Request generated and controlled by a Tire Operation,workOrder,Tire Operation replacement workflow safeguard

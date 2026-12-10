@@ -944,6 +944,7 @@ export interface PartRequestLineItem {
 export interface PartRequestItem {
   id: string;
   work_order_id: string;
+  tire_operation_id?: string | null;
   notes: string | null;
   /** REQUESTED -> APPROVED | REJECTED | CANCELLED; APPROVED -> ISSUED (backend state machine). */
   status: 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'ISSUED';

@@ -133,6 +133,7 @@
     "linkToDiagnosisOptional": "Link to diagnosis (optional)",
     "linkToFindingOptional": "Link to finding (optional)",
     "loadingAvailableWorkspaces": "Loading available workspaces…",
+    "managedByTireOperation": "Managed by Tire Operation",
     "markAsScheduled": "Mark as Scheduled",
     "nameCodeOccupiedOccupiedCapacity": "{{name}} ({{code}}) — occupied {{occupied}} / {{capacity}}",
     "nameConsumedConsumedRemovableRemaining": "{{name}} (consumed {{consumed}}, removable {{remaining}})",

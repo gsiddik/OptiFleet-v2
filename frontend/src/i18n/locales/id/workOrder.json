@@ -133,6 +133,7 @@
     "linkToDiagnosisOptional": "Tautkan ke diagnosis (opsional)",
     "linkToFindingOptional": "Tautkan ke temuan (opsional)",
     "loadingAvailableWorkspaces": "Memuat workspace yang tersedia…",
+    "managedByTireOperation": "Dikelola oleh Tire Operation",
     "markAsScheduled": "Tandai sebagai Terjadwal",
     "nameCodeOccupiedOccupiedCapacity": "{{name}} ({{code}}) — terisi {{occupied}} / {{capacity}}",
     "nameConsumedConsumedRemovableRemaining": "{{name}} (terpakai {{consumed}}, dapat dilepas {{remaining}})",

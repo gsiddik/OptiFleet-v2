@@ -6,6 +6,7 @@ use App\Domain\Inventory\Models\WarehouseStock;
 use App\Domain\Inventory\Services\InventoryService;
 use App\Domain\Tire\Models\Tire;
 use App\Domain\Tire\Models\TireOperation;
+use App\Domain\Tire\Models\TireOperationItem;
 use App\Domain\Tire\Models\TireUsedInspection;
 use App\Domain\Tire\Models\UsedTireStock;
 use App\Domain\Tire\Models\UsedTireStockMovement;
@@ -16,6 +17,7 @@ use App\Domain\Tire\Support\TireOperationStatus;
 use App\Domain\WorkOrder\Models\WorkOrder;
 use App\Domain\WorkOrder\Models\WorkOrderPartRequest;
 use App\Domain\WorkOrder\Models\WorkOrderPartReturn;
+use App\Domain\WorkOrder\Models\WorkOrderPlannedPart;
 use App\Domain\WorkOrder\Services\WorkOrderException;
 use App\Domain\WorkOrder\Services\WorkOrderService;
 use Illuminate\Support\Str;
@@ -32,7 +34,7 @@ class TireOperationTest extends TestCase
     private const PERMISSIONS = [
         'tire.view', 'tire.manage', 'tire.install', 'tire.rotate', 'tire.inspect', 'tire.remove', 'wheel_configuration.map_vehicle',
         'work_order.view', 'work_order.create', 'work_order.update', 'work_order.cancel',
-        'part_request.view', 'part_request.approve', 'part_request.issue', 'inventory.issue',
+        'part_request.view', 'part_request.create', 'part_request.approve', 'part_request.reject', 'part_request.cancel', 'part_request.issue', 'inventory.issue',
     ];
 
     /** Passenger car 1.1 + 1 spare: positions 1FL1 1FR1 1RL1 1RR1 S1, every position with a registered tire. */
@@ -159,6 +161,57 @@ class TireOperationTest extends TestCase
         $service->complete($service->submitToQc($this->startWorkOrder($inspection->json('data.work_order.id'))));
         $hours = app(TireInventoryService::class)->usageHours([$new1->id, $old->id]);
         $this->assertSame(['48.00', '721.75'], [$hours[$new1->id], $hours[$old->id]]);
+    }
+
+    public function test_open_tire_operation_rejects_unlinked_part_requests_and_consumption(): void
+    {
+        $s = $this->scenario();
+        $new = $this->stockTire($s, 'NEW-GUARDED');
+        $created = $this->postJson(self::OPS, $this->payload($s, 'REPLACEMENT', ['items' => [
+            ['position_code' => '1FL1', 'replacement_tire_id' => $new->id],
+        ]]), $s['headers'])->assertStatus(201);
+        $workOrderId = $created->json('data.work_order.id');
+        $requestId = $created->json('data.part_request.id');
+        $this->startWorkOrder($workOrderId);
+
+        $this->postJson("/api/v1/app/work-orders/{$workOrderId}/part-requests", [
+            'items' => [['product_id' => $s['product']->id, 'quantity_requested' => 1]],
+        ], $s['headers'])->assertStatus(422)->assertJsonFragment([
+            'message' => 'Tire NEW-GUARDED selected for 1FL1 is managed by a Tire Operation. Use the operation\'s linked Part Request instead.',
+        ]);
+
+        $request = WorkOrderPartRequest::query()->findOrFail($requestId);
+        $this->postJson("/api/v1/app/part-requests/{$request->id}/approve", [], $s['headers'])->assertOk();
+        $this->postJson("/api/v1/app/part-requests/{$request->id}/issue", ['warehouse_id' => $s['warehouse']->id], $s['headers'])->assertOk();
+
+        // Simulate an already-issued legacy request whose operation link was lost.
+        $request->update(['tire_operation_id' => null]);
+        $plannedPartId = $request->fresh('items')->items[0]->planned_part_id;
+        $this->postJson("/api/v1/app/work-orders/{$workOrderId}/planned-parts/{$plannedPartId}/consume", [
+            'quantity' => 1,
+        ], $s['headers'])->assertStatus(422)->assertJsonFragment([
+            'message' => 'This tire was selected for an open Tire Operation. Consume it through the operation-linked Part Request so the selected serial is installed.',
+        ]);
+
+        $this->assertSame(0.0, (float) WorkOrderPlannedPart::query()->findOrFail($plannedPartId)->consumed_quantity);
+        $this->assertSame('IN_STOCK', $new->fresh()->current_status);
+        $this->assertNull(TireOperationItem::query()->where('tire_operation_id', $created->json('data.id'))->value('applied_at'));
+    }
+
+    public function test_operation_linked_part_request_cannot_be_cancelled_directly(): void
+    {
+        $s = $this->scenario();
+        $new = $this->stockTire($s, 'NEW-CANCEL-GUARD');
+        $created = $this->postJson(self::OPS, $this->payload($s, 'REPLACEMENT', ['items' => [
+            ['position_code' => '1FL1', 'replacement_tire_id' => $new->id],
+        ]]), $s['headers'])->assertStatus(201);
+        $request = WorkOrderPartRequest::query()->findOrFail($created->json('data.part_request.id'));
+
+        $this->postJson("/api/v1/app/part-requests/{$request->id}/cancel", [], $s['headers'])
+            ->assertStatus(422)->assertJsonFragment([
+                'message' => 'This Part Request is managed by its Tire Operation. Edit or cancel the Tire Operation instead.',
+            ]);
+        $this->assertSame('REQUESTED', $request->fresh()->status);
     }
 
     /** A REUSE tire counted in a warehouse's used tire quantity (as after its inspection approval). */

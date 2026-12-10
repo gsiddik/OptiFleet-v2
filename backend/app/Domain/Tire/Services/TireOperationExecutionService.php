@@ -80,6 +80,10 @@ class TireOperationExecutionService
         $requestItem = WorkOrderPartRequestItem::query()->withoutGlobalScopes()->where('planned_part_id', $part->id)->first();
         $request = $requestItem ? WorkOrderPartRequest::query()->withoutGlobalScopes()->find($requestItem->part_request_id) : null;
         if (! $request || $request->tire_operation_id === null) {
+            if ($this->hasPendingReplacementFor($part)) {
+                throw new WorkOrderException('This tire was selected for an open Tire Operation. Consume it through the operation-linked Part Request so the selected serial is installed.');
+            }
+
             return;
         }
         if (floor($quantity) !== $quantity) {
@@ -108,6 +112,25 @@ class TireOperationExecutionService
         if (! $stillPending) {
             $operation->update(['applied_at' => now()]);
         }
+    }
+
+    private function hasPendingReplacementFor(WorkOrderPlannedPart $part): bool
+    {
+        if ($part->product_id === null) {
+            return false;
+        }
+
+        return TireOperationItem::query()->withoutGlobalScopes()
+            ->whereNull('applied_at')
+            ->whereNotNull('replacement_tire_id')
+            ->whereHas('operation', fn ($query) => $query->withoutGlobalScopes()
+                ->where('work_order_id', $part->work_order_id)
+                ->where('operation_type', TireOperation::REPLACEMENT)
+                ->whereNull('applied_at')
+                ->whereNull('cancelled_at'))
+            ->whereHas('replacementTire', fn ($query) => $query->withoutGlobalScopes()
+                ->where('product_id', $part->product_id))
+            ->exists();
     }
 
     /**

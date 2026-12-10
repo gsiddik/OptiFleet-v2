@@ -6453,6 +6453,7 @@ return [
     'workOrder.fields.linkToDiagnosisOptional' => 'Link to diagnosis (optional)',
     'workOrder.fields.linkToFindingOptional' => 'Link to finding (optional)',
     'workOrder.fields.loadingAvailableWorkspaces' => 'Loading available workspaces…',
+    'workOrder.fields.managedByTireOperation' => 'Managed by Tire Operation',
     'workOrder.fields.markAsScheduled' => 'Mark as Scheduled',
     'workOrder.fields.nameCodeOccupiedOccupiedCapacity' => '{{name}} ({{code}}) — occupied {{occupied}} / {{capacity}}',
     'workOrder.fields.nameConsumedConsumedRemovableRemaining' => '{{name}} (consumed {{consumed}}, removable {{remaining}})',

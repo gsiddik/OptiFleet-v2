@@ -6453,6 +6453,7 @@ return [
     'workOrder.fields.linkToDiagnosisOptional' => 'Tautkan ke diagnosis (opsional)',
     'workOrder.fields.linkToFindingOptional' => 'Tautkan ke temuan (opsional)',
     'workOrder.fields.loadingAvailableWorkspaces' => 'Memuat workspace yang tersedia…',
+    'workOrder.fields.managedByTireOperation' => 'Dikelola oleh Tire Operation',
     'workOrder.fields.markAsScheduled' => 'Tandai sebagai Terjadwal',
     'workOrder.fields.nameCodeOccupiedOccupiedCapacity' => '{{name}} ({{code}}) — terisi {{occupied}} / {{capacity}}',
     'workOrder.fields.nameConsumedConsumedRemovableRemaining' => '{{name}} (terpakai {{consumed}}, dapat dilepas {{remaining}})',

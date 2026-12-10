@@ -69,7 +69,16 @@ export function PartRequestListPage() {
     {
       key: 'work_order',
       header: t('common.fields.workOrder'),
-      render: (r) => <Link to={`/app/work-orders/${r.work_order_id}`}>{r.work_order?.wo_number ?? r.work_order_id}</Link>,
+      render: (r) => (
+        <div>
+          <Link to={`/app/work-orders/${r.work_order_id}`}>{r.work_order?.wo_number ?? r.work_order_id}</Link>
+          {r.tire_operation_id && (
+            <div style={{ fontSize: 11, color: '#6b7280', marginTop: 2 }}>
+              {t('workOrder.fields.managedByTireOperation')}
+            </div>
+          )}
+        </div>
+      ),
     },
     { key: 'vehicle', header: t('common.fields.vehicle'), render: (r) => r.work_order?.vehicle?.registration_number ?? '—' },
     { key: 'product', header: t('common.fields.product'), render: (r) => lines(r).map((l) => <div key={l.name}>{l.name}</div>) },
@@ -101,7 +110,7 @@ export function PartRequestListPage() {
               {t('common.actions.reject')}
             </button>
           )}
-          {r.status === 'REQUESTED' && hasPermission('part_request.cancel') && (
+          {r.status === 'REQUESTED' && !r.tire_operation_id && hasPermission('part_request.cancel') && (
             <button className="btn-secondary" disabled={busyId === r.id} onClick={() => setConfirming({ request: r, action: 'cancel' })}>
               {t('common.actions.cancelRecord')}
             </button>
