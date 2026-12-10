@@ -466,6 +466,35 @@ never reuse them in a shared or production environment).
 | PT Beta Logistics — Admin | `beta.admin@optifleet.test` | `password` | `BETA` — whole tenant |
 | PT Beta Logistics — Fleet Manager | `beta.manager@optifleet.test` | `password` | `BETA` — branch scope |
 
+### Demo Ekosistem (OptiNexus SSO)
+
+For the centrally governed `DEMO-EKOSISTEM` tenant, seed the Nexus identities
+first, then the OptiFleet data. The tenant must already exist and OptiFleet
+must be actively assigned to it; neither command resets the database.
+
+The API containers do not mount the repository source, so copy each seeder
+into its container before running it. Run the first pair from the OptiNexus
+repository root and the second pair from the OptiFleet repository root
+(PowerShell):
+
+```powershell
+# From the OptiNexus repository root
+podman cp .\backend\database\seeders\DemoEkosistemAccessSeeder.php optiecosystem-nexus-api-1:/var/www/html/database/seeders/DemoEkosistemAccessSeeder.php
+podman exec -e ECOSYSTEM_ALLOW_DEMO_SEED=true optiecosystem-nexus-api-1 php artisan db:seed --force --class='Database\Seeders\DemoEkosistemAccessSeeder'
+
+# From the OptiFleet repository root
+podman cp .\backend\database\seeders\DemoEkosistemDataSeeder.php optiecosystem-fleet-api-1:/var/www/html/database/seeders/DemoEkosistemDataSeeder.php
+podman exec -e ECOSYSTEM_ALLOW_DEMO_SEED=true optiecosystem-fleet-api-1 php artisan db:seed --force --class='Database\Seeders\DemoEkosistemDataSeeder'
+```
+
+The Nexus seeder creates the seven role-specific identities and OptiFleet
+access. It prints a generated password only when that identity is first
+created; capture those lines securely because rerunning the seeder never
+changes or reveals an existing password. The Fleet seeder creates the local
+role assignments and the tenant-scoped demo fleet, inventory, workshop, and
+procurement records. Both seeders are idempotent and refuse to run outside
+local/testing unless `ECOSYSTEM_ALLOW_DEMO_SEED=true` is explicitly set.
+
 Roles are ordinary tenant roles (permission sets); what each account can do
 comes from its role's permissions and its data scope, never from the role
 name. Demo tire serial numbers are 20-character codes
