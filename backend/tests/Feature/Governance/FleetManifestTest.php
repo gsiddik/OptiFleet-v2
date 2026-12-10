@@ -48,6 +48,7 @@ class FleetManifestTest extends TestCase
         // `ecosystem:import-manifest --create-application` in OptiNexus registers the product from this block.
         $this->assertSame('optifleet', $manifest['application']['application_code']);
         $this->assertSame('OptiFleet', $manifest['application']['name']);
+        $this->assertSame(['user_limit'], $manifest['entitlement_limit_keys']);
     }
 
     public function test_every_key_is_in_the_application_namespace_and_unique(): void
@@ -124,6 +125,7 @@ class FleetManifestTest extends TestCase
         $b = $this->manifest();
         $this->assertSame($a['revision'], $b['revision']);
         $this->assertMatchesRegularExpression('/^r[0-9a-f]{12}$/', $a['revision']);
+        $this->assertSame('r'.substr(hash('sha256', json_encode([$a['capabilities'], $a['permissions'], $a['entitlement_limit_keys']], JSON_UNESCAPED_SLASHES)), 0, 12), $a['revision']);
 
         config(['governance_delegation.delegable' => array_slice((array) config('governance_delegation.delegable'), 1)]);
         $this->assertNotSame($a['revision'], $this->manifest()['revision']);

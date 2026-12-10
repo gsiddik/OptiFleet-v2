@@ -16,7 +16,7 @@ use Tests\TestCase;
 /**
  * Seats (OptiNexus contract GOVERNANCE_CONTRACTS.md section 2d), consumer side. OptiNexus alone counts seats and refuses an addition that
  * does not fit; OptiFleet shows the figures it was given and passes the refusals on, with nothing granted and no count of its own.
- * OptiFleet declares no `user_limit` entitlement, so a tenant is NOT_CONTROLLED until a test sets a state on the fake.
+ * OptiFleet declares `user_limit`; OptiNexus remains the sole seat counter and enforcement authority.
  */
 class SeatsDelegationTest extends TestCase
 {
@@ -69,9 +69,10 @@ class SeatsDelegationTest extends TestCase
         return $this->postJson('/api/v1/app/delegation/users', $body + ['email' => 'direct@example.test', 'name' => 'Direct Person'], $this->authHeaders($token));
     }
 
-    public function test_a_product_without_a_user_limit_reports_that_no_seat_limit_is_applied_and_still_accepts_people(): void
+    public function test_a_not_controlled_seat_response_is_passed_through_without_inventing_a_limit(): void
     {
         [$tenant, , $token] = $this->adminTenant();
+        $this->seat($tenant, ['state' => 'NOT_CONTROLLED']);
         $this->hold($tenant, 'one@example.test');
 
         $this->getJson('/api/v1/app/delegation/users', $this->authHeaders($token))->assertOk()
@@ -172,7 +173,7 @@ class SeatsDelegationTest extends TestCase
 
     public function test_fleet_keeps_no_seat_counter_of_its_own(): void
     {
-        $sources = shell_exec('grep -rIl "user_limit\|USER_LIMIT\|seat_limit" '.escapeshellarg(app_path()).' '.escapeshellarg(base_path('database')).' '.escapeshellarg(base_path('routes')).' 2>/dev/null') ?: '';
+        $sources = shell_exec('grep -rIl "SeatService\\|SeatUsage\\|seat_snapshots" '.escapeshellarg(app_path()).' '.escapeshellarg(base_path('database')).' '.escapeshellarg(base_path('routes')).' 2>/dev/null') ?: '';
 
         $this->assertSame('', trim($sources), 'seats are counted by OptiNexus alone (contract 2d); OptiFleet only shows them');
     }

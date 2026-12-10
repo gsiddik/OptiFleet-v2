@@ -48,7 +48,8 @@ class FleetManifest
             'delegable' => isset($delegable[$p['name']]),
         ])->sortBy('permission_key')->values()->all();
 
-        $revision = 'r'.substr(hash('sha256', json_encode([$capabilities, $permissions], JSON_UNESCAPED_SLASHES)), 0, 12);
+        $limitKeys = ['user_limit'];
+        $revision = 'r'.substr(hash('sha256', json_encode([$capabilities, $permissions, $limitKeys], JSON_UNESCAPED_SLASHES)), 0, 12);
 
         return [
             'manifest_version' => self::VERSION,
@@ -61,6 +62,7 @@ class FleetManifest
                 'description' => 'Fleet, workshop and work-order operations.',
                 'frontend_url' => (string) config('optinexus.sso.frontend_url'),
             ],
+            'entitlement_limit_keys' => $limitKeys,
             'capabilities' => $capabilities,
             'permissions' => $permissions,
         ];
