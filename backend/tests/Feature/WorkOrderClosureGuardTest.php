@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Domain\Inventory\Services\InventoryService;
 use App\Domain\Tire\Models\Tire;
 use App\Domain\Tire\Services\TireService;
+use App\Domain\WorkOrder\Models\WorkOrderPlannedPart;
 use Illuminate\Support\Str;
 use App\Domain\WorkOrder\Models\WorkOrder;
 use Tests\TestCase;
@@ -98,6 +99,34 @@ class WorkOrderClosureGuardTest extends TestCase
         $this->postJson("/api/v1/app/work-orders/{$id}/planned-parts/{$partId}/consume", [], $headers)->assertOk();
         $this->postJson("/api/v1/app/work-orders/{$id}/complete", [], $headers)->assertOk()->assertJsonPath('data.status', 'COMPLETED');
         $this->postJson("/api/v1/app/work-orders/{$id}/close", [], $headers)->assertOk()->assertJsonPath('data.status', 'CLOSED');
+    }
+
+    public function test_closure_succeeds_when_issued_quantity_is_fully_consumed_or_returned_even_if_status_is_stale(): void
+    {
+        [$tenant, , $workshop, , $vehicle, $product, $headers] = $this->setUp2();
+
+        $create = $this->postJson('/api/v1/app/work-orders', [
+            'vehicle_id' => $vehicle->id, 'workshop_id' => $workshop->id, 'maintenance_type' => 'CORRECTIVE', 'current_odometer' => 1000,
+        ], $headers)->assertStatus(201);
+        $id = $create->json('data.id');
+
+        $this->driveToQcPending($id, $headers);
+
+        WorkOrderPlannedPart::query()->create([
+            'tenant_id' => $tenant->id,
+            'work_order_id' => $id,
+            'product_id' => $product->id,
+            'description' => 'Engine oil',
+            'quantity' => 5,
+            'planned_quantity' => 5,
+            'issued_quantity' => 5,
+            'consumed_quantity' => 4,
+            'returned_quantity' => 1,
+            'status' => 'ISSUED',
+        ]);
+
+        $this->postJson("/api/v1/app/work-orders/{$id}/complete", [], $headers)
+            ->assertOk()->assertJsonPath('data.status', 'COMPLETED');
     }
 
     public function test_closure_is_blocked_while_a_removed_tire_is_still_in_retread(): void
